@@ -105,6 +105,10 @@ jobs:
                   "ecosystems": [],
                   "manifests": [],
                   "github_folder_present": False,
+                  "readme_present": False,
+                  "license_present": False,
+                  "contributing_guide_present": False,
+                  "missing_baseline_docs": [],
                   "inspection": "PASS",
               }
               try:
@@ -145,6 +149,16 @@ jobs:
                       entry.get("name") == ".github" and entry.get("type") == "dir"
                       for entry in root
                   )
+                  row["readme_present"] = any(name.startswith("readme.") or name == "readme" for name in names)
+                  row["license_present"] = any(name.startswith("license") or name.startswith("licence") for name in names)
+                  row["contributing_guide_present"] = any(name.startswith("contributing") for name in names)
+                  row["missing_baseline_docs"] = [
+                      label for label, present in (
+                          ("README", row["readme_present"]),
+                          ("LICENSE", row["license_present"]),
+                          ("CONTRIBUTING", row["contributing_guide_present"]),
+                      ) if not present
+                  ]
               except Exception as exc:
                   row["inspection"] = "ERROR"
                   row["error"] = f"{type(exc).__name__}: {str(exc)[:240]}"
@@ -171,15 +185,17 @@ jobs:
               f"- Inspection errors: {errors}",
               "- Method: GitHub metadata, language statistics, and root manifest names only.",
               "- Safety: no project scripts, builds, package installs, or source code execution.", "",
-              "| Repository | Primary language | Ecosystems / manifests | .github folder | Inspection |",
-              "|---|---|---|---|---|"
+              "| Repository | Primary language | Ecosystems / manifests | README | LICENSE | CONTRIBUTING | Inspection |",
+              "|---|---|---|---|---|---|---|"
           ]
           for row in rows:
               ecosystems = ", ".join(row["ecosystems"] or row["manifests"] or ["No known manifest"])
               lines.append(
                   f"| [{row['repository']}](https://github.com/{row['repository']}) | "
                   f"{row['primary_language']} | {ecosystems} | "
-                  f"{'Yes' if row['github_folder_present'] else 'No'} | {row['inspection']} |"
+                  f"{'Yes' if row['readme_present'] else 'No'} | "
+                  f"{'Yes' if row['license_present'] else 'No'} | "
+                  f"{'Yes' if row['contributing_guide_present'] else 'No'} | {row['inspection']} |"
               )
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n")
           print(f"Inventoried {len(rows)} active repositories; {errors} inspection errors.")
