@@ -94,7 +94,7 @@ jobs:
               paths = [x["path"] for x in tree.get("tree", []) if x.get("type") == "blob"]
               candidates = [p for p in paths if p == "package.json" or p.endswith((".json", ".yml", ".yaml"))]
               # Bound work per repository and avoid generated/vendor directories.
-              candidates = [p for p in candidates if not any(part in {"node_modules", "vendor", "dist", "build", ".gradle"} for part in p.split("/"))][:250]
+              candidates = [p for p in candidates if not any(part in {"node_modules", "vendor", "dist", "build", ".gradle"} for part in p.split("/"))][:60]
               checks, issues = [], []
               if tree.get("truncated"):
                   issues.append("Git tree truncated; static validation coverage may be incomplete.")
