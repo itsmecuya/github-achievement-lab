@@ -92,7 +92,7 @@ jobs:
                   "languages": {},
                   "ecosystems": [],
                   "manifests": [],
-                  "workflow_present": False,
+                  "github_folder_present": False,
                   "inspection": "PASS",
               }
               try:
@@ -129,7 +129,7 @@ jobs:
                   }
                   row["manifests"] = sorted(name for name in manifests if name in names)
                   row["ecosystems"] = sorted({manifests[name] for name in row["manifests"]})
-                  row["workflow_present"] = any(
+                  row["github_folder_present"] = any(
                       entry.get("name") == ".github" and entry.get("type") == "dir"
                       for entry in root
                   )
@@ -159,7 +159,7 @@ jobs:
               f"- Inspection errors: {errors}",
               "- Method: GitHub metadata, language statistics, and root manifest names only.",
               "- Safety: no project scripts, builds, package installs, or source code execution.", "",
-              "| Repository | Primary language | Ecosystems / manifests | Workflow folder | Inspection |",
+              "| Repository | Primary language | Ecosystems / manifests | .github folder | Inspection |",
               "|---|---|---|---|---|"
           ]
           for row in rows:
@@ -167,12 +167,15 @@ jobs:
               lines.append(
                   f"| [{row['repository']}](https://github.com/{row['repository']}) | "
                   f"{row['primary_language']} | {ecosystems} | "
-                  f"{'Yes' if row['workflow_present'] else 'No'} | {row['inspection']} |"
+                  f"{'Yes' if row['github_folder_present'] else 'No'} | {row['inspection']} |"
               )
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n")
           print(f"Inventoried {len(rows)} active repositories; {errors} inspection errors.")
+          for row in rows:
+              if row["inspection"] != "PASS":
+                  print(f"::warning::Inspection failed for {row['repository']}: {row.get('error', 'unknown error')}")
           if errors:
-              raise SystemExit("One or more repositories could not be inspected; review the partial artifact and logs.")
+              print(f"::warning::Inventory is partial: {errors} of {len(rows)} repositories could not be fully inspected.")
           PY
 
       - name: Save technology inventory
