@@ -15,8 +15,8 @@ A small public sandbox for learning GitHub workflows, repository maintenance, an
 
 The workflow in `.github/workflows/daily-maintenance.yml` runs:
 - Automatically on pushes to `main`.
-- Every Monday at 01:17 UTC (08:17 WIB).
-- Manually through **Actions → Weekly Repository Health Check → Run workflow**.
+- Every day at 01:17 UTC (08:17 WIB).
+- Manually through **Actions → Daily Repository Health Check → Run workflow**.
 
 It checks required repository files, workflow triggers, contribution-integrity safeguards, and publishes a readable report in the Actions run summary. It uses read-only repository permissions and does not create commits, issues, pull requests, or artificial contribution activity.
 
@@ -34,7 +34,7 @@ Achievements are awarded by GitHub when their criteria are met. This project doe
 
 - Owner: [@itsmecuya](https://github.com/itsmecuya)
 - Default branch: `main`
-- Workflow: [Weekly Repository Health Check](.github/workflows/daily-maintenance.yml)
+- Workflow: [Daily Repository Health Check](.github/workflows/daily-maintenance.yml)
 
 ## License
 
