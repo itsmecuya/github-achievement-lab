@@ -1,0 +1,91 @@
+name: Daily Portfolio Health Monitor
+
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/portfolio-monitor.yml"
+      - "portfolio-repositories.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-portfolio-monitor
+  cancel-in-progress: true
+
+jobs:
+  portfolio-audit:
+    name: Audit all 19 repositories
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out monitor configuration
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Inspect repository metadata and latest activity
+        env:
+          GH_TOKEN: ${{ secrets.PORTFOLIO_READ_TOKEN || github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request, urllib.error, datetime
+          from pathlib import Path
+
+          config = json.loads(Path("portfolio-repositories.json").read_text())
+          token = os.environ.get("GH_TOKEN", "")
+          rows = []
+          for item in config["repositories"]:
+              name = item["repository"]
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{name}",
+                  headers={"Accept":"application/vnd.github+json",
+                           "X-GitHub-Api-Version":"2022-11-28",
+                           **({"Authorization":f"Bearer {token}"} if token else {})})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      data = json.load(response)
+                  pushed = data.get("pushed_at") or "unknown"
+                  updated = data.get("updated_at") or "unknown"
+                  branch = data.get("default_branch") or "unknown"
+                  private = data.get("private", False)
+                  rows.append((name, "PASS", "private" if private else "public", branch, pushed, updated))
+              except urllib.error.HTTPError as error:
+                  status = "AUTH_REQUIRED" if error.code in (401,403,404) and item["visibility"] == "private" else f"HTTP_{error.code}"
+                  rows.append((name, status, item["visibility"], "-", "-", "-"))
+              except Exception as error:
+                  rows.append((name, "ERROR", item["visibility"], "-", "-", str(error)[:100]))
+
+          now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          passed = sum(row[1] == "PASS" for row in rows)
+          blocked = sum(row[1] == "AUTH_REQUIRED" for row in rows)
+          failed = len(rows) - passed - blocked
+          lines = ["## Daily Portfolio Health Monitor", "", f"- Checked: {now}",
+                   f"- Repositories configured: {len(rows)}",
+                   f"- Reachable: {passed}", f"- Private access required: {blocked}",
+                   f"- Other errors: {failed}", "",
+                   "| Repository | Result | Visibility | Default branch | Last push (UTC) |",
+                   "|---|---|---|---|---|"]
+          for name, result, visibility, branch, pushed, updated in rows:
+              lines.append(f"| [{name}](https://github.com/{name}) | {result} | {visibility} | {branch} | {pushed} |")
+          lines += ["", "This monitor is read-only. It does not create commits, issues, pull requests, stars, or artificial contributions.",
+                    "Private repositories show AUTH_REQUIRED until PORTFOLIO_READ_TOKEN is configured with read-only access."]
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n")
+          Path("portfolio-audit.json").write_text(json.dumps(
+              {"checked_at":now,"total":len(rows),"reachable":passed,
+               "private_access_required":blocked,"other_errors":failed,
+               "repositories":[{"repository":r[0],"result":r[1],"visibility":r[2],
+                                "default_branch":r[3],"last_push":r[4]} for r in rows]}, indent=2)+"\n")
+          print(f"Portfolio audit: {passed}/{len(rows)} reachable; {blocked} private access gaps; {failed} other errors.")
+          PY
+
+      - name: Save audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: portfolio-audit-${{ github.run_number }}
+          path: portfolio-audit.json
+          retention-days: 90
