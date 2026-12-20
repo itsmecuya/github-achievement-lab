@@ -73,7 +73,7 @@ jobs:
           for name, result, visibility, branch, pushed, updated in rows:
               lines.append(f"| [{name}](https://github.com/{name}) | {result} | {visibility} | {branch} | {pushed} |")
           lines += ["", "This monitor is read-only. It does not create commits, issues, pull requests, stars, or artificial contributions.",
-                    "Private repositories show AUTH_REQUIRED until PORTFOLIO_READ_TOKEN is configured with read-only access."]
+                    "Private repositories are checked using PORTFOLIO_READ_TOKEN; never store tokens in tracked files."]
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n")
           Path("portfolio-audit.json").write_text(json.dumps(
               {"checked_at":now,"total":len(rows),"reachable":passed,
