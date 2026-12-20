@@ -1,54 +1,53 @@
 # GitHub Achievement Lab
 
-A small public sandbox for learning GitHub workflows, repository maintenance, and contribution practices.
+A control center for genuine GitHub learning, repository health monitoring, and safe maintenance automation.
 
-> This repository is for genuine learning and experimentation. It does not automate fake activity, manipulate contribution timestamps, or guarantee GitHub profile achievements.
+> This project does not manufacture commits, manipulate contribution timestamps, or guarantee profile achievements. GitHub determines which activities qualify.
 
-## Goals
+## Dynamic portfolio automation
 
-- Practice creating branches and reviewing pull requests.
-- Keep lightweight maintenance checks reproducible.
-- Document GitHub contribution rules and workflow behavior.
-- Experiment safely without affecting production projects.
+The workflows discover repositories owned by `itsmecuya` directly through the GitHub API on every scheduled run. The system is no longer limited to the original 19-repository inventory.
 
-## Automated repository health check
+- New repositories are discovered automatically without editing the inventory.
+- Public and private repositories are included when the configured token can access them.
+- Archived repositories are reported but skipped as maintenance targets.
+- Explicit exclusions are managed in `portfolio-repositories.json` under `excluded_repositories`.
+- Repository metadata and structural audits are retained as Actions artifacts for 90 days.
 
-The workflow in `.github/workflows/daily-maintenance.yml` runs:
-- Automatically on pushes to `main`.
-- Every day at 01:17 UTC (08:17 WIB).
-- Manually through **Actions → Daily Repository Health Check → Run workflow**.
+## Daily schedules
 
-It checks required repository files, workflow triggers, contribution-integrity safeguards, and publishes a readable report in the Actions run summary. It uses read-only repository permissions and does not create commits, issues, pull requests, or artificial contribution activity.
+| Workflow | Schedule (WIB) | Purpose |
+|---|---:|---|
+| Daily Portfolio Health Monitor | 08:17 | Discover owned repositories; report visibility, default branch, archive status, and latest push |
+| Daily Repository Health Check | 08:17 | Validate this control repository's own automation safeguards |
+| Daily Repository Code Audit | 09:37 | Discover owned repositories; inspect structure, manifests, workflows, lockfiles, and Gradle markers |
 
-## Daily 19-repository portfolio monitor
+Each workflow can also be started manually from **Actions**.
 
-The `.github/workflows/portfolio-monitor.yml` workflow checks the 19 repositories listed in `portfolio-repositories.json` every day at 08:17 WIB. It reports repository reachability, visibility, default branch, and latest push timestamp in the Actions summary, and stores a JSON artifact for 90 days.
+## Access and safety
 
-The monitor is read-only: it does not modify application repositories or manufacture contribution activity. It uses `PORTFOLIO_READ_TOKEN` for cross-repository metadata access, including private repositories. Never put a token in a tracked file.
+Required repository secrets:
+- `PORTFOLIO_READ_TOKEN`: fine-grained read token for complete public/private repository discovery and audit.
+- `PORTFOLIO_AUTOMATION_TOKEN`: reserved for future controlled branch/PR operations and the manual preflight.
 
-Run it manually from **Actions → Daily Portfolio Health Monitor → Run workflow**.
+Tokens must never be placed in tracked files or printed in logs. Audit workflows use read-only repository permissions, do not execute project scripts, do not install dependencies, and do not modify application repositories. The token preflight checks read access through live discovery and tests write permission only in this control repository by creating and deleting a temporary branch; it does not prove write permission in every target repository.
 
-## Automation token preflight
+Future repair automation must use isolated branches, relevant tests, and pull requests. Security-sensitive changes, production configuration, application behavior, signing material, releases, and secrets remain protected for human review.
 
-The manual workflow `.github/workflows/automation-token-preflight.yml` checks that `PORTFOLIO_AUTOMATION_TOKEN` can read all 19 repositories. It then tests write permission in this control repository by creating and immediately deleting a temporary branch. It does not create a commit, pull request, or application change, and it never prints the token.
+## Repository inventory and exclusions
 
-Run it from **Actions → Automation Token Preflight → Run workflow** after configuring the repository secret.
+`portfolio-repositories.json` keeps the original portfolio as a bootstrap/reference list. Discovery is live and authoritative. To exclude a repository, add its full name (for example `itsmecuya/example`) to `excluded_repositories`.
 
 ## GitHub profile contributions
 
-GitHub decides which activities appear on a profile. Qualifying commits generally need to be on the repository's default branch (or `gh-pages`) and associated with an email address linked to the account. Other contribution types have their own eligibility rules.
+Qualifying commits generally need to be on a repository's default branch (or `gh-pages`) and associated with an email address linked to the account. Other contribution types have their own eligibility rules. Workflow runs alone do not guarantee a contribution square or achievement.
 
 Read GitHub's official guide: [Viewing contributions on your profile](https://docs.github.com/en/account-and-profile/concepts/contributions-on-your-profile).
-
-## Achievement integrity
-
-Achievements are awarded by GitHub when their criteria are met. This project does not promise that a workflow run will unlock an achievement. Collaborations should involve real contributors, and stars or reviews should never be solicited deceptively.
 
 ## Repository
 
 - Owner: [@itsmecuya](https://github.com/itsmecuya)
 - Default branch: `main`
-- Workflow: [Daily Repository Health Check](.github/workflows/daily-maintenance.yml)
 
 ## License
 
