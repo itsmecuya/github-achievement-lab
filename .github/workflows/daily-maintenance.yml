@@ -1,27 +1,83 @@
-name: Daily Project Maintenance
+name: Weekly Repository Health Check
 
 on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 1 * * *"
+    - cron: "17 1 * * 1"
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-repository-health-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  maintenance:
+  health-check:
+    name: Repository integrity and maintenance
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
-      - name: Validate GitHub Actions runner
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate repository structure and contribution safeguards
         shell: bash
         run: |
           set -euo pipefail
-          echo "Repository: ${GITHUB_REPOSITORY}"
-          echo "Branch: ${GITHUB_REF_NAME}"
-          echo "Event: ${GITHUB_EVENT_NAME}"
-          echo "Run ID: ${GITHUB_RUN_ID}"
-          test -n "${GITHUB_REPOSITORY}"
-          test -n "${GITHUB_RUN_ID}"
-          echo "Runner validation completed successfully."
+
+          required_files=(
+            "README.md"
+            ".github/workflows/daily-maintenance.yml"
+          )
+
+          for file in "${required_files[@]}"; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error file=$file::Required repository file is missing."
+              exit 1
+            fi
+            echo "PASS: $file exists"
+          done
+
+          workflow=".github/workflows/daily-maintenance.yml"
+          grep -q '^permissions: {}$\|^permissions:$' "$workflow"
+          grep -q 'workflow_dispatch:' "$workflow"
+          grep -q 'schedule:' "$workflow"
+
+          if grep -Eqi 'git commit|git push|gh pr create|gh issue create|GITHUB_TOKEN.*write' "$workflow"; then
+            echo "::error file=$workflow::Unexpected write/activity-generation command found."
+            exit 1
+          fi
+
+          if ! grep -qi 'does not create commits' README.md; then
+            echo "::error file=README.md::Contribution-integrity statement is missing."
+            exit 1
+          fi
+
+          echo "PASS: workflow has a schedule and manual trigger"
+          echo "PASS: no commit, push, issue, or PR automation detected"
+          echo "PASS: README documents the no-fake-activity policy"
+
+      - name: Publish maintenance report
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Weekly Repository Health Check"
+            echo
+            echo "- Repository: `$GITHUB_REPOSITORY`"
+            echo "- Ref: `$GITHUB_REF_NAME`"
+            echo "- Trigger: `$GITHUB_EVENT_NAME`"
+            echo "- Run: [#$GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo "- Checked: repository structure, workflow triggers, write permissions, and contribution-integrity safeguards."
+            echo
+            if [[ "$GITHUB_JOB" == "health-check" ]]; then
+              echo "The validation result is shown by the job status above."
+            fi
+            echo
+            echo "This workflow reports repository health only. It does not manufacture commits or profile contributions."
+          } >> "$GITHUB_STEP_SUMMARY"
