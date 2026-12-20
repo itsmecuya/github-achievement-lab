@@ -1,0 +1,102 @@
+name: Automation Token Preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: automation-token-preflight
+  cancel-in-progress: false
+
+jobs:
+  verify-token:
+    name: Verify cross-repository access safely
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out preflight configuration
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify read access to all portfolio repositories
+        env:
+          GH_TOKEN: ${{ secrets.PORTFOLIO_AUTOMATION_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${GH_TOKEN:-}" || { echo "::error::PORTFOLIO_AUTOMATION_TOKEN is missing."; exit 1; }
+          python - <<'PY'
+          import json, os, sys, urllib.request, urllib.error
+          from pathlib import Path
+
+          token = os.environ["GH_TOKEN"]
+          config = json.loads(Path("portfolio-repositories.json").read_text())
+          failures = []
+          for item in config["repositories"]:
+              repo = item["repository"]
+              request = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}",
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      data = json.load(response)
+                  expected_private = item["visibility"] == "private"
+                  if bool(data.get("private")) != expected_private:
+                      raise RuntimeError("visibility does not match inventory")
+                  print(f"PASS read: {repo}")
+              except Exception as error:
+                  failures.append(repo)
+                  print(f"FAIL read: {repo} ({type(error).__name__})")
+          print(f"Read access: {len(config['repositories']) - len(failures)}/{len(config['repositories'])}")
+          if failures:
+              sys.exit(1)
+          PY
+
+      - name: Verify write permission with a temporary branch
+        env:
+          GH_TOKEN: ${{ secrets.PORTFOLIO_AUTOMATION_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GH_REPO"
+          branch="automation/token-preflight-$RUN_ID"
+          created="false"
+          cleanup() {
+            if [ "$created" = "true" ]; then
+              gh api --method DELETE "repos/$repo/git/refs/heads/$branch" >/dev/null || echo "::warning::Temporary preflight branch cleanup needs manual attention."
+            fi
+          }
+          trap cleanup EXIT
+
+          default_branch="$(gh api "repos/$repo" --jq '.default_branch')"
+          base_sha="$(gh api "repos/$repo/git/ref/heads/$default_branch" --jq '.object.sha')"
+          gh api --method POST "repos/$repo/git/refs" \
+            -f "ref=refs/heads/$branch" \
+            -f "sha=$base_sha" >/dev/null
+          created="true"
+          echo "PASS: token can create a temporary branch in $repo."
+          gh api --method DELETE "repos/$repo/git/refs/heads/$branch" >/dev/null
+          created="false"
+          echo "PASS: temporary branch was deleted; no commit or contribution was created."
+
+      - name: Publish safe verification summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Automation Token Preflight"
+            echo "- Cross-repository read access was checked against the 19-repository inventory."
+            echo "- Write access was tested by creating and deleting one temporary branch in the control repository."
+            echo "- No files, commits, pull requests, releases, or application settings were changed."
+            echo "- Token contents are never printed."
+          } >> "$GITHUB_STEP_SUMMARY"

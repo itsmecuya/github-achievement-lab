@@ -24,9 +24,15 @@ It checks required repository files, workflow triggers, contribution-integrity s
 
 The `.github/workflows/portfolio-monitor.yml` workflow checks the 19 repositories listed in `portfolio-repositories.json` every day at 08:17 WIB. It reports repository reachability, visibility, default branch, and latest push timestamp in the Actions summary, and stores a JSON artifact for 90 days.
 
-The monitor is read-only: it does not modify application repositories or manufacture contribution activity. Public repositories are checked using the workflow token. Private repositories may appear as `AUTH_REQUIRED` until a repository secret named `PORTFOLIO_READ_TOKEN` is configured with read-only access to those private repositories. Never put a token in a tracked file.
+The monitor is read-only: it does not modify application repositories or manufacture contribution activity. It uses `PORTFOLIO_READ_TOKEN` for cross-repository metadata access, including private repositories. Never put a token in a tracked file.
 
 Run it manually from **Actions → Daily Portfolio Health Monitor → Run workflow**.
+
+## Automation token preflight
+
+The manual workflow `.github/workflows/automation-token-preflight.yml` checks that `PORTFOLIO_AUTOMATION_TOKEN` can read all 19 repositories. It then tests write permission in this control repository by creating and immediately deleting a temporary branch. It does not create a commit, pull request, or application change, and it never prints the token.
+
+Run it from **Actions → Automation Token Preflight → Run workflow** after configuring the repository secret.
 
 ## GitHub profile contributions
 
