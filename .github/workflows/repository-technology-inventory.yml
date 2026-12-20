@@ -151,7 +151,6 @@ jobs:
                   )
                   row["readme_present"] = any(name.startswith("readme.") or name == "readme" for name in names)
                   row["license_present"] = any(name.startswith("license") or name.startswith("licence") for name in names)
-                  )
                   row["contributing_guide_present"] = any(name.startswith("contributing") for name in names)
                   row["missing_baseline_docs"] = [
                       label for label, present in (
