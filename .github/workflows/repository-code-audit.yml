@@ -14,47 +14,75 @@ concurrency:
 
 jobs:
   audit:
-    name: Read-only structural audit of all portfolio repositories
+    name: Discover and inspect all owned repositories
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check out audit configuration
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Inspect repository trees and project manifests
+      - name: Discover repositories and inspect project structure
         env:
-          GH_TOKEN: ${{ secrets.PORTFOLIO_READ_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.PORTFOLIO_READ_TOKEN }}
+          OWNER: itsmecuya
         shell: bash
         run: |
           set -euo pipefail
+          test -n "${GH_TOKEN}" || { echo "::error::PORTFOLIO_READ_TOKEN is required for complete private/public repository discovery."; exit 1; }
           python - <<'PY'
           import base64, datetime, json, os, urllib.error, urllib.parse, urllib.request
           from pathlib import Path
 
-          token = os.environ.get("GH_TOKEN", "")
+          token = os.environ["GH_TOKEN"]
+          owner = os.environ["OWNER"].lower()
           headers = {
               "Accept": "application/vnd.github+json",
               "X-GitHub-Api-Version": "2022-11-28",
-              **({"Authorization": f"Bearer {token}"} if token else {}),
+              "Authorization": f"Bearer {token}",
           }
 
           def get_json(url):
               req = urllib.request.Request(url, headers=headers)
-              with urllib.request.urlopen(req, timeout=25) as response:
+              with urllib.request.urlopen(req, timeout=30) as response:
                   return json.load(response)
 
           config = json.loads(Path("portfolio-repositories.json").read_text())
+          excluded = {x.lower() for x in config.get("excluded_repositories", [])}
+          discovered = {}
+          page = 1
+          while True:
+              url = ("https://api.github.com/user/repos?visibility=all&affiliation=owner"
+                     f"&per_page=100&page={page}&sort=full_name&direction=asc")
+              batch = get_json(url)
+              if not isinstance(batch, list):
+                  raise RuntimeError("GitHub repository discovery returned an unexpected response.")
+              for repo in batch:
+                  if (repo.get("owner") or {}).get("login", "").lower() != owner:
+                      continue
+                  full_name = repo.get("full_name", "")
+                  if full_name:
+                      discovered[full_name.lower()] = repo
+              if len(batch) < 100:
+                  break
+              page += 1
+              if page > 20:
+                  raise RuntimeError("Repository pagination safety limit reached.")
+          
+          if not discovered:
+              raise RuntimeError("No owned repositories were discovered; refusing to publish an empty audit.")
+          
           results = []
-          for item in config["repositories"]:
-              full_name = item["repository"]
-              base = f"https://api.github.com/repos/{full_name}"
+          for key in sorted(discovered):
+              meta = discovered[key]
+              full_name = meta["full_name"]
               row = {
                   "repository": full_name,
-                  "visibility": item["visibility"],
+                  "visibility": "private" if meta.get("private") else "public",
+                  "archived": bool(meta.get("archived")),
                   "status": "PASS",
-                  "default_branch": None,
+                  "default_branch": meta.get("default_branch"),
                   "files_seen": 0,
                   "workflow_count": 0,
                   "has_readme": False,
@@ -65,8 +93,20 @@ jobs:
                   "android_gradle": False,
                   "audit_notes": [],
               }
+              if key in excluded:
+                  row["status"] = "EXCLUDED"
+                  row["audit_notes"].append("Explicitly excluded in portfolio-repositories.json.")
+                  results.append(row)
+                  print(f"EXCLUDED: {full_name}")
+                  continue
+              if meta.get("archived"):
+                  row["status"] = "SKIPPED_ARCHIVED"
+                  row["audit_notes"].append("Archived repository; discovery only, no maintenance target.")
+                  results.append(row)
+                  print(f"SKIPPED_ARCHIVED: {full_name}")
+                  continue
+              base = f"https://api.github.com/repos/{full_name}"
               try:
-                  meta = get_json(base)
                   branch = meta.get("default_branch") or "main"
                   row["default_branch"] = branch
                   tree_url = base + "/git/trees/" + urllib.parse.quote(branch, safe="") + "?recursive=1"
@@ -98,14 +138,14 @@ jobs:
                   if tree_data.get("truncated"):
                       row["audit_notes"].append("Git tree response truncated; file counts may be incomplete.")
                   if row["tracked_node_modules"]:
-                      row["audit_notes"].append("Tracked node_modules paths detected; review whether these are intentional.")
+                      row["audit_notes"].append("Tracked node_modules paths detected; review whether intentional.")
                   if not row["has_readme"]:
                       row["audit_notes"].append("Root README.md not found.")
                   if not row["lockfiles"] and row["package_json"] == "valid":
                       row["audit_notes"].append("No recognized root lockfile found.")
               except urllib.error.HTTPError as exc:
                   row["status"] = f"HTTP_{exc.code}"
-                  row["audit_notes"].append("Repository metadata/tree could not be read with the configured token.")
+                  row["audit_notes"].append("Repository tree/manifest could not be read with the configured token.")
               except Exception as exc:
                   row["status"] = "ERROR"
                   row["audit_notes"].append(str(exc)[:180])
@@ -113,39 +153,43 @@ jobs:
               print(f"{row['status']}: {full_name} | files={row['files_seen']} | workflows={row['workflow_count']} | package={row['package_json']}")
 
           passed = sum(r["status"] == "PASS" for r in results)
+          active = sum(r["status"] == "PASS" for r in results)
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
           lines = [
               "## Daily Repository Code Audit", "",
               f"- Checked: {now}",
-              f"- Repositories: {len(results)}",
-              f"- Successfully inspected: {passed}/{len(results)}",
-              "- Mode: read-only; no source files, branches, commits, issues, pull requests, or releases are changed.",
-              "- Scope: repository tree, root README, GitHub Actions workflow count, package manifest/scripts, recognized lockfiles, tracked node_modules paths, and Gradle markers.", "",
-              "| Repository | Status | Files | Workflows | package.json | Lockfiles | Gradle | node_modules paths |",
-              "|---|---:|---:|---:|---|---:|---:|---:|",
+              f"- Owner: {owner}",
+              f"- Repositories discovered: {len(results)}",
+              f"- Successfully inspected: {passed}/{active} active, non-excluded repositories",
+              f"- Archived skipped: {sum(r['status'] == 'SKIPPED_ARCHIVED' for r in results)}",
+              f"- Explicitly excluded: {sum(r['status'] == 'EXCLUDED' for r in results)}",
+              "- Discovery: live GitHub API enumeration on every run; newly created owned repositories are included automatically.",
+              "- Mode: read-only; no repository source, branches, commits, issues, pull requests, or releases are changed.", "",
+              "| Repository | Visibility | Status | Files | Workflows | package.json | Lockfiles | Gradle | node_modules paths |",
+              "|---|---|---|---:|---:|---|---:|---|---:|",
           ]
           for r in results:
               lines.append(
-                  f"| [{r['repository']}](https://github.com/{r['repository']}) | {r['status']} | "
+                  f"| [{r['repository']}](https://github.com/{r['repository']}) | {r['visibility']} | {r['status']} | "
                   f"{r['files_seen']} | {r['workflow_count']} | {r['package_json']} | "
                   f"{len(r['lockfiles'])} | {'yes' if r['android_gradle'] else 'no'} | {r['tracked_node_modules']} |"
               )
               for note in r["audit_notes"]:
-                  lines.append(f"|  |  |  |  |  |  |  |  | Note: {note.replace('|', '/')} |")
+                  lines.append(f"|  |  |  |  |  |  |  |  |  | Note: {note.replace('|', '/')} |")
           lines += ["", "### Available package scripts"]
           for r in results:
               if r["package_scripts"]:
                   lines.append(f"- **{r['repository']}**: " + ", ".join(r["package_scripts"]))
           lines += ["", "### Safety boundary",
-                    "This audit does not execute repository scripts, install dependencies, modify code, or infer that a finding is a confirmed defect.",
-                    "Findings are triage signals only. Any repair must be scoped, tested, and proposed through a pull request."]
+                    "This audit does not execute repository scripts, install dependencies, modify code, or treat a heuristic as a confirmed defect.",
+                    "Archived and explicitly excluded repositories are not maintenance targets. Findings are triage signals only."]
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n")
           Path("repository-code-audit.json").write_text(json.dumps(
-              {"checked_at": now, "total": len(results), "inspected": passed, "repositories": results},
-              indent=2
+              {"checked_at": now, "owner": owner, "total_discovered": len(results),
+               "inspected": passed, "repositories": results}, indent=2
           ) + "\n")
-          if passed != len(results):
-              print(f"::warning::Only {passed}/{len(results)} repositories were fully inspected.")
+          if passed != active:
+              print(f"::warning::Only {passed}/{active} active, non-excluded repositories were fully inspected.")
           PY
 
       - name: Upload structured audit report
