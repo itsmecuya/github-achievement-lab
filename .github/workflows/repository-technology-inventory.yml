@@ -193,7 +193,9 @@ jobs:
               lines.append(
                   f"| [{row['repository']}](https://github.com/{row['repository']}) | "
                   f"{row['primary_language']} | {ecosystems} | "
-                  f"{'Yes' if row['github_folder_present'] else 'No'} | {row['inspection']} |"
+                  f"{'Yes' if row['readme_present'] else 'No'} | "
+                  f"{'Yes' if row['license_present'] else 'No'} | "
+                  f"{'Yes' if row['contributing_guide_present'] else 'No'} | {row['inspection']} |"
               )
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n")
           print(f"Inventoried {len(rows)} active repositories; {errors} inspection errors.")
