@@ -97,5 +97,13 @@
       "repository": "itsmecuya/cuyara"
     }
   ],
-  "notes": "The daily monitor uses PORTFOLIO_READ_TOKEN for read-only repository metadata across all 19 repositories, including private repositories. No workflow creates commits or artificial contribution activity."
+  "notes": "The daily monitor uses PORTFOLIO_READ_TOKEN for read-only repository metadata across all 19 repositories, including private repositories. No workflow creates commits or artificial contribution activity.",
+  "excluded_repositories": [],
+  "discovery": {
+    "provider": "GitHub REST API",
+    "owner": "itsmecuya",
+    "mode": "all-owned-repositories",
+    "include_archived_in_maintenance": false,
+    "note": "New owned repositories are discovered on every scheduled audit. Add full_name values to excluded_repositories to opt out."
+  }
 }
