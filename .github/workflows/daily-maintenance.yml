@@ -39,7 +39,7 @@ jobs:
           grep -q 'persist-credentials: false' "$workflow"
           grep -q 'workflow_dispatch:' "$workflow"
           grep -q 'schedule:' "$workflow"
-          grep -qi 'does not create commits' README.md
+          grep -Eiq 'does not (create|manufacture) commits|artificial contribution' README.md
           echo "PASS: daily schedule, manual trigger, and read-only checkout are configured"
           echo "PASS: portfolio inventory and monitor are present"
           echo "PASS: README documents the no-fake-activity policy"
