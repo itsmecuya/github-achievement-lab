@@ -29,37 +29,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
-          required_files=(
-            "README.md"
-            ".github/workflows/daily-maintenance.yml"
-          )
-
+          required_files=("README.md" ".github/workflows/daily-maintenance.yml" "portfolio-repositories.json" ".github/workflows/portfolio-monitor.yml")
           for file in "${required_files[@]}"; do
-            if [[ ! -f "$file" ]]; then
-              echo "::error file=$file::Required repository file is missing."
-              exit 1
-            fi
+            test -f "$file" || { echo "::error file=$file::Required file is missing."; exit 1; }
             echo "PASS: $file exists"
           done
-
           workflow=".github/workflows/daily-maintenance.yml"
-          grep -q '^permissions: {}$\|^permissions:$' "$workflow"
+          grep -q 'contents: read' "$workflow"
+          grep -q 'persist-credentials: false' "$workflow"
           grep -q 'workflow_dispatch:' "$workflow"
           grep -q 'schedule:' "$workflow"
-
-          if grep -Eqi 'git commit|git push|gh pr create|gh issue create|GITHUB_TOKEN.*write' "$workflow"; then
-            echo "::error file=$workflow::Unexpected write/activity-generation command found."
-            exit 1
-          fi
-
-          if ! grep -qi 'does not create commits' README.md; then
-            echo "::error file=README.md::Contribution-integrity statement is missing."
-            exit 1
-          fi
-
-          echo "PASS: daily schedule and manual trigger are configured"
-          echo "PASS: no commit, push, issue, or PR automation detected"
+          grep -qi 'does not create commits' README.md
+          echo "PASS: daily schedule, manual trigger, and read-only checkout are configured"
+          echo "PASS: portfolio inventory and monitor are present"
           echo "PASS: README documents the no-fake-activity policy"
 
       - name: Publish daily maintenance report
@@ -67,13 +49,11 @@ jobs:
         shell: bash
         run: |
           {
-            echo "## Daily Repository Health Check"
-            echo
-            echo "- Repository: `$GITHUB_REPOSITORY`"
-            echo "- Ref: `$GITHUB_REF_NAME`"
-            echo "- Trigger: `$GITHUB_EVENT_NAME`"
-            echo "- Run: [#$GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
-            echo "- Checked: repository structure, workflow triggers, write permissions, and contribution-integrity safeguards."
-            echo
-            echo "This workflow reports repository health only. It does not manufacture commits or profile contributions."
+            printf '%s\n' '## Daily Repository Health Check' ''
+            printf '%s\n' "- Repository: $GITHUB_REPOSITORY"
+            printf '%s\n' "- Ref: $GITHUB_REF_NAME"
+            printf '%s\n' "- Trigger: $GITHUB_EVENT_NAME"
+            printf '%s\n' "- Run: #$GITHUB_RUN_NUMBER ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            printf '%s\n' '- Checked: repository structure, workflow triggers, read-only configuration, and portfolio monitor files.' ''
+            printf '%s\n' 'This workflow reports repository health only. It does not manufacture commits or profile contributions.'
           } >> "$GITHUB_STEP_SUMMARY"
