@@ -97,5 +97,5 @@
       "repository": "itsmecuya/cuyara"
     }
   ],
-  "notes": "Private repositories require PORTFOLIO_READ_TOKEN with read-only Contents/Metadata access. No workflow creates commits or contribution activity."
+  "notes": "The daily monitor uses PORTFOLIO_READ_TOKEN for read-only repository metadata across all 19 repositories, including private repositories. No workflow creates commits or artificial contribution activity."
 }
