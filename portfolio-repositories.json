@@ -1,0 +1,101 @@
+{
+  "owner": "itsmecuya",
+  "repositories": [
+    {
+      "name": "DompetDetective",
+      "visibility": "public",
+      "repository": "itsmecuya/DompetDetective"
+    },
+    {
+      "name": "store",
+      "visibility": "public",
+      "repository": "itsmecuya/store"
+    },
+    {
+      "name": "SC-CUYARA-Lite",
+      "visibility": "private",
+      "repository": "itsmecuya/SC-CUYARA-Lite"
+    },
+    {
+      "name": "github-achievement-lab",
+      "visibility": "public",
+      "repository": "itsmecuya/github-achievement-lab"
+    },
+    {
+      "name": "CUYAX",
+      "visibility": "public",
+      "repository": "itsmecuya/CUYAX"
+    },
+    {
+      "name": "itsme-cuya-developer-hub",
+      "visibility": "private",
+      "repository": "itsmecuya/itsme-cuya-developer-hub"
+    },
+    {
+      "name": "BOT-PapSky",
+      "visibility": "public",
+      "repository": "itsmecuya/BOT-PapSky"
+    },
+    {
+      "name": "SC-CUYARA-Core",
+      "visibility": "public",
+      "repository": "itsmecuya/SC-CUYARA-Core"
+    },
+    {
+      "name": "cuyax-android",
+      "visibility": "public",
+      "repository": "itsmecuya/cuyax-android"
+    },
+    {
+      "name": "CUYARANEW",
+      "visibility": "public",
+      "repository": "itsmecuya/CUYARANEW"
+    },
+    {
+      "name": "botcuya-source-review",
+      "visibility": "private",
+      "repository": "itsmecuya/botcuya-source-review"
+    },
+    {
+      "name": "CUYARA-Lite",
+      "visibility": "public",
+      "repository": "itsmecuya/CUYARA-Lite"
+    },
+    {
+      "name": "CUYARA-Core",
+      "visibility": "public",
+      "repository": "itsmecuya/CUYARA-Core"
+    },
+    {
+      "name": "botcuya-release",
+      "visibility": "public",
+      "repository": "itsmecuya/botcuya-release"
+    },
+    {
+      "name": "TESBOT",
+      "visibility": "public",
+      "repository": "itsmecuya/TESBOT"
+    },
+    {
+      "name": "botcuya-app",
+      "visibility": "private",
+      "repository": "itsmecuya/botcuya-app"
+    },
+    {
+      "name": "SC-CUYARA-Pro",
+      "visibility": "private",
+      "repository": "itsmecuya/SC-CUYARA-Pro"
+    },
+    {
+      "name": "CUYA-DAILY",
+      "visibility": "public",
+      "repository": "itsmecuya/CUYA-DAILY"
+    },
+    {
+      "name": "cuyara",
+      "visibility": "public",
+      "repository": "itsmecuya/cuyara"
+    }
+  ],
+  "notes": "Private repositories require PORTFOLIO_READ_TOKEN with read-only Contents/Metadata access. No workflow creates commits or contribution activity."
+}
