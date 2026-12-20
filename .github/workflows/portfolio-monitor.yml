@@ -107,6 +107,27 @@ jobs:
           Path("portfolio-audit.json").write_text(json.dumps(
               {"checked_at":now,"owner":owner,"total":len(rows),"active":active,
                "archived":archived,"excluded":excluded_count,"repositories":rows},indent=2)+"\n")
+          import html
+          cards = "".join(
+              f'<tr><td><a href="https://github.com/{html.escape(r["repository"], quote=True)}">{html.escape(r["repository"])}</a></td>'
+              f'<td>{html.escape(r["result"])}</td><td>{html.escape(r["visibility"])}</td>'
+              f'<td>{html.escape(r["default_branch"])}</td><td>{html.escape(r["last_push"])}</td></tr>' for r in rows)
+          )
+          page_html = f"""<!doctype html>
+          <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>{html.escape(owner)} — Portfolio Health</title>
+          <style>body{{font:15px system-ui,sans-serif;margin:0;background:#0b1220;color:#e8eefc}}
+          main{{max-width:1100px;margin:40px auto;padding:0 20px}}.muted{{color:#9eabc4}}
+          .cards{{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}}.card{{background:#172238;border:1px solid #2b3c59;border-radius:12px;padding:16px;min-width:120px}}
+          .num{{font-size:26px;font-weight:700}}table{{width:100%;border-collapse:collapse;background:#111c2f}}
+          th,td{{padding:12px;text-align:left;border-bottom:1px solid #293954}}a{{color:#83b7ff;text-decoration:none}}</style>
+          <main><h1>Repository Portfolio Health</h1><p class="muted">Owner: {html.escape(owner)} · Updated: {html.escape(now)}</p>
+          <section class="cards"><div class="card"><div class="num">{len(rows)}</div>Discovered</div>
+          <div class="card"><div class="num">{active}</div>Active</div><div class="card"><div class="num">{archived}</div>Archived</div>
+          <div class="card"><div class="num">{excluded_count}</div>Excluded</div></section>
+          <table><thead><tr><th>Repository</th><th>Status</th><th>Visibility</th><th>Default branch</th><th>Last push (UTC)</th></tr></thead>
+          <tbody>{cards}</tbody></table><p class="muted">Read-only report packaged as a GitHub Actions artifact.</p></main></html>"""
+          Path("portfolio-dashboard.html").write_text(page_html)
           print(f"Discovered {len(rows)} owned repositories; {active} active, {archived} archived, {excluded_count} excluded.")
           PY
 
@@ -114,5 +135,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: portfolio-audit-${{ github.run_number }}
-          path: portfolio-audit.json
+          path: |
+            portfolio-audit.json
+            portfolio-dashboard.html
           retention-days: 90
