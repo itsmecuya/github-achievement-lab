@@ -1,6 +1,8 @@
 name: Automation Token Preflight
 
 on:
+  schedule:
+    - cron: "7 3 * * 1"
   workflow_dispatch:
 
 permissions:
