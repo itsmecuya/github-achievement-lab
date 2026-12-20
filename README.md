@@ -11,11 +11,14 @@ A small public sandbox for learning GitHub workflows, repository maintenance, an
 - Document GitHub contribution rules and workflow behavior.
 - Experiment safely without affecting production projects.
 
-## Maintenance workflow
+## Automated repository health check
 
-The workflow in `.github/workflows/daily-maintenance.yml` can run manually, on pushes to `main`, and on a daily schedule (01:17 UTC / 08:17 WIB).
+The workflow in `.github/workflows/daily-maintenance.yml` runs:
+- Automatically on pushes to `main`.
+- Every Monday at 01:17 UTC (08:17 WIB).
+- Manually through **Actions → Weekly Repository Health Check → Run workflow**.
 
-It performs a lightweight runner/environment validation. It does not create commits, open pull requests, or artificially increase contribution counts.
+It checks required repository files, workflow triggers, contribution-integrity safeguards, and publishes a readable report in the Actions run summary. It uses read-only repository permissions and does not create commits, issues, pull requests, or artificial contribution activity.
 
 ## GitHub profile contributions
 
@@ -25,13 +28,13 @@ Read GitHub's official guide: [Viewing contributions on your profile](https://do
 
 ## Achievement integrity
 
-Achievements are awarded by GitHub when its criteria are met. This project does not promise that a workflow run will unlock an achievement. Collaborations should involve real contributors, and stars or reviews should never be solicited deceptively.
+Achievements are awarded by GitHub when their criteria are met. This project does not promise that a workflow run will unlock an achievement. Collaborations should involve real contributors, and stars or reviews should never be solicited deceptively.
 
 ## Repository
 
 - Owner: [@itsmecuya](https://github.com/itsmecuya)
 - Default branch: `main`
-- Workflow: [Daily Project Maintenance](.github/workflows/daily-maintenance.yml)
+- Workflow: [Weekly Repository Health Check](.github/workflows/daily-maintenance.yml)
 
 ## License
 
