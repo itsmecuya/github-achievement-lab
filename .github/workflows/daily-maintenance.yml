@@ -1,22 +1,22 @@
-name: Weekly Repository Health Check
+name: Daily Repository Health Check
 
 on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 1 * * 1"
+    - cron: "17 1 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: weekly-repository-health-${{ github.ref }}
+  group: daily-repository-health-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   health-check:
-    name: Repository integrity and maintenance
+    name: Daily repository integrity check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -58,26 +58,22 @@ jobs:
             exit 1
           fi
 
-          echo "PASS: workflow has a schedule and manual trigger"
+          echo "PASS: daily schedule and manual trigger are configured"
           echo "PASS: no commit, push, issue, or PR automation detected"
           echo "PASS: README documents the no-fake-activity policy"
 
-      - name: Publish maintenance report
+      - name: Publish daily maintenance report
         if: always()
         shell: bash
         run: |
           {
-            echo "## Weekly Repository Health Check"
+            echo "## Daily Repository Health Check"
             echo
             echo "- Repository: `$GITHUB_REPOSITORY`"
             echo "- Ref: `$GITHUB_REF_NAME`"
             echo "- Trigger: `$GITHUB_EVENT_NAME`"
             echo "- Run: [#$GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
             echo "- Checked: repository structure, workflow triggers, write permissions, and contribution-integrity safeguards."
-            echo
-            if [[ "$GITHUB_JOB" == "health-check" ]]; then
-              echo "The validation result is shown by the job status above."
-            fi
             echo
             echo "This workflow reports repository health only. It does not manufacture commits or profile contributions."
           } >> "$GITHUB_STEP_SUMMARY"
