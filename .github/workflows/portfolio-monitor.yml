@@ -112,7 +112,6 @@ jobs:
               f'<tr><td><a href="https://github.com/{html.escape(r["repository"], quote=True)}">{html.escape(r["repository"])}</a></td>'
               f'<td>{html.escape(r["result"])}</td><td>{html.escape(r["visibility"])}</td>'
               f'<td>{html.escape(r["default_branch"])}</td><td>{html.escape(r["last_push"])}</td></tr>' for r in rows)
-          )
           page_html = f"""<!doctype html>
           <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
           <title>{html.escape(owner)} — Portfolio Health</title>
