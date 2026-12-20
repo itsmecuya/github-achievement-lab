@@ -1,0 +1,156 @@
+name: Daily Repository Code Audit
+
+on:
+  schedule:
+    - cron: "37 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-repository-code-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Read-only structural audit of all portfolio repositories
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out audit configuration
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Inspect repository trees and project manifests
+        env:
+          GH_TOKEN: ${{ secrets.PORTFOLIO_READ_TOKEN || github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import base64, datetime, json, os, urllib.error, urllib.parse, urllib.request
+          from pathlib import Path
+
+          token = os.environ.get("GH_TOKEN", "")
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              **({"Authorization": f"Bearer {token}"} if token else {}),
+          }
+
+          def get_json(url):
+              req = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(req, timeout=25) as response:
+                  return json.load(response)
+
+          config = json.loads(Path("portfolio-repositories.json").read_text())
+          results = []
+          for item in config["repositories"]:
+              full_name = item["repository"]
+              base = f"https://api.github.com/repos/{full_name}"
+              row = {
+                  "repository": full_name,
+                  "visibility": item["visibility"],
+                  "status": "PASS",
+                  "default_branch": None,
+                  "files_seen": 0,
+                  "workflow_count": 0,
+                  "has_readme": False,
+                  "package_json": "absent",
+                  "package_scripts": [],
+                  "lockfiles": [],
+                  "tracked_node_modules": 0,
+                  "android_gradle": False,
+                  "audit_notes": [],
+              }
+              try:
+                  meta = get_json(base)
+                  branch = meta.get("default_branch") or "main"
+                  row["default_branch"] = branch
+                  tree_url = base + "/git/trees/" + urllib.parse.quote(branch, safe="") + "?recursive=1"
+                  tree_data = get_json(tree_url)
+                  entries = tree_data.get("tree", [])
+                  paths = [entry.get("path", "") for entry in entries if entry.get("type") == "blob"]
+                  row["files_seen"] = len(paths)
+                  row["workflow_count"] = sum(p.startswith(".github/workflows/") and p.endswith((".yml", ".yaml")) for p in paths)
+                  row["has_readme"] = any(p.lower() == "readme.md" for p in paths)
+                  row["lockfiles"] = [p for p in paths if p.rsplit("/", 1)[-1] in (
+                      "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
+                      "bun.lock", "bun.lockb", "gradle.lockfile"
+                  )][:20]
+                  row["tracked_node_modules"] = sum("/node_modules/" in "/" + p for p in paths)
+                  row["android_gradle"] = any(
+                      p.endswith(("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"))
+                      for p in paths
+                  )
+
+                  if "package.json" in paths:
+                      manifest = get_json(base + "/contents/package.json?ref=" + urllib.parse.quote(branch, safe=""))
+                      raw = base64.b64decode(manifest.get("content", "")).decode("utf-8")
+                      package = json.loads(raw)
+                      row["package_json"] = "valid"
+                      row["package_scripts"] = sorted((package.get("scripts") or {}).keys())
+                  elif any(p.endswith("/package.json") for p in paths):
+                      row["package_json"] = "nested only"
+
+                  if tree_data.get("truncated"):
+                      row["audit_notes"].append("Git tree response truncated; file counts may be incomplete.")
+                  if row["tracked_node_modules"]:
+                      row["audit_notes"].append("Tracked node_modules paths detected; review whether these are intentional.")
+                  if not row["has_readme"]:
+                      row["audit_notes"].append("Root README.md not found.")
+                  if not row["lockfiles"] and row["package_json"] == "valid":
+                      row["audit_notes"].append("No recognized root lockfile found.")
+              except urllib.error.HTTPError as exc:
+                  row["status"] = f"HTTP_{exc.code}"
+                  row["audit_notes"].append("Repository metadata/tree could not be read with the configured token.")
+              except Exception as exc:
+                  row["status"] = "ERROR"
+                  row["audit_notes"].append(str(exc)[:180])
+              results.append(row)
+              print(f"{row['status']}: {full_name} | files={row['files_seen']} | workflows={row['workflow_count']} | package={row['package_json']}")
+
+          passed = sum(r["status"] == "PASS" for r in results)
+          now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          lines = [
+              "## Daily Repository Code Audit", "",
+              f"- Checked: {now}",
+              f"- Repositories: {len(results)}",
+              f"- Successfully inspected: {passed}/{len(results)}",
+              "- Mode: read-only; no source files, branches, commits, issues, pull requests, or releases are changed.",
+              "- Scope: repository tree, root README, GitHub Actions workflow count, package manifest/scripts, recognized lockfiles, tracked node_modules paths, and Gradle markers.", "",
+              "| Repository | Status | Files | Workflows | package.json | Lockfiles | Gradle | node_modules paths |",
+              "|---|---:|---:|---:|---|---:|---:|---:|",
+          ]
+          for r in results:
+              lines.append(
+                  f"| [{r['repository']}](https://github.com/{r['repository']}) | {r['status']} | "
+                  f"{r['files_seen']} | {r['workflow_count']} | {r['package_json']} | "
+                  f"{len(r['lockfiles'])} | {'yes' if r['android_gradle'] else 'no'} | {r['tracked_node_modules']} |"
+              )
+              for note in r["audit_notes"]:
+                  lines.append(f"|  |  |  |  |  |  |  |  | Note: {note.replace('|', '/')} |")
+          lines += ["", "### Available package scripts"]
+          for r in results:
+              if r["package_scripts"]:
+                  lines.append(f"- **{r['repository']}**: " + ", ".join(r["package_scripts"]))
+          lines += ["", "### Safety boundary",
+                    "This audit does not execute repository scripts, install dependencies, modify code, or infer that a finding is a confirmed defect.",
+                    "Findings are triage signals only. Any repair must be scoped, tested, and proposed through a pull request."]
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n")
+          Path("repository-code-audit.json").write_text(json.dumps(
+              {"checked_at": now, "total": len(results), "inspected": passed, "repositories": results},
+              indent=2
+          ) + "\n")
+          if passed != len(results):
+              print(f"::warning::Only {passed}/{len(results)} repositories were fully inspected.")
+          PY
+
+      - name: Upload structured audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: repository-code-audit-${{ github.run_number }}
+          path: repository-code-audit.json
+          retention-days: 90
