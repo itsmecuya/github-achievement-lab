@@ -20,6 +20,14 @@ The workflow in `.github/workflows/daily-maintenance.yml` runs:
 
 It checks required repository files, workflow triggers, contribution-integrity safeguards, and publishes a readable report in the Actions run summary. It uses read-only repository permissions and does not create commits, issues, pull requests, or artificial contribution activity.
 
+## Daily 19-repository portfolio monitor
+
+The `.github/workflows/portfolio-monitor.yml` workflow checks the 19 repositories listed in `portfolio-repositories.json` every day at 08:17 WIB. It reports repository reachability, visibility, default branch, and latest push timestamp in the Actions summary, and stores a JSON artifact for 90 days.
+
+The monitor is read-only: it does not modify application repositories or manufacture contribution activity. Public repositories are checked using the workflow token. Private repositories may appear as `AUTH_REQUIRED` until a repository secret named `PORTFOLIO_READ_TOKEN` is configured with read-only access to those private repositories. Never put a token in a tracked file.
+
+Run it manually from **Actions → Daily Portfolio Health Monitor → Run workflow**.
+
 ## GitHub profile contributions
 
 GitHub decides which activities appear on a profile. Qualifying commits generally need to be on the repository's default branch (or `gh-pages`) and associated with an email address linked to the account. Other contribution types have their own eligibility rules.
