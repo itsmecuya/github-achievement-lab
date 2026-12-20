@@ -1,0 +1,183 @@
+name: Daily Repository Technology Inventory
+
+on:
+  schedule:
+    - cron: "27 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/repository-technology-inventory.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/repository-technology-inventory.yml"
+      - "portfolio-repositories.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-repository-technology-inventory
+  cancel-in-progress: true
+
+jobs:
+  inventory:
+    name: Classify repository technologies safely
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out inventory configuration
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Discover repositories and inspect metadata
+        env:
+          GH_TOKEN: ${{ secrets.PORTFOLIO_READ_TOKEN }}
+          OWNER: itsmecuya
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${GH_TOKEN}" || { echo "::error::PORTFOLIO_READ_TOKEN is required."; exit 1; }
+          python - <<'PY'
+          import datetime, json, os, urllib.request, urllib.error
+          from pathlib import Path
+
+          token = os.environ["GH_TOKEN"]
+          owner = os.environ["OWNER"].lower()
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "Authorization": f"Bearer {token}",
+          }
+
+          def get_json(url):
+              req = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  return json.load(response)
+
+          config = json.loads(Path("portfolio-repositories.json").read_text())
+          excluded = {x.lower() for x in config.get("excluded_repositories", [])}
+          discovered = {}
+          page = 1
+          while True:
+              url = ("https://api.github.com/user/repos?visibility=all&affiliation=owner"
+                     f"&per_page=100&page={page}&sort=full_name&direction=asc")
+              batch = get_json(url)
+              if not isinstance(batch, list):
+                  raise RuntimeError("Unexpected repository discovery response.")
+              for item in batch:
+                  if (item.get("owner") or {}).get("login", "").lower() == owner:
+                      discovered[item["full_name"].lower()] = item
+              if len(batch) < 100:
+                  break
+              page += 1
+              if page > 20:
+                  raise RuntimeError("Repository pagination safety limit reached.")
+
+          if not discovered:
+              raise RuntimeError("No owned repositories discovered; refusing an empty inventory.")
+
+          rows = []
+          for key in sorted(discovered):
+              repo = discovered[key]
+              if key in excluded or repo.get("archived"):
+                  continue
+              full_name = repo["full_name"]
+              row = {
+                  "repository": full_name,
+                  "visibility": "private" if repo.get("private") else "public",
+                  "default_branch": repo.get("default_branch") or "-",
+                  "primary_language": repo.get("language") or "Not detected",
+                  "languages": {},
+                  "ecosystems": [],
+                  "manifests": [],
+                  "workflow_present": False,
+                  "inspection": "PASS",
+              }
+              try:
+                  if repo.get("languages_url"):
+                      row["languages"] = get_json(repo["languages_url"])
+                  root_url = f"https://api.github.com/repos/{full_name}/contents"
+                  root = get_json(root_url)
+                  if not isinstance(root, list):
+                      raise RuntimeError("Root contents response was not a list.")
+                  names = {entry.get("name", "").lower() for entry in root}
+                  manifests = {
+                      "package.json": "Node.js",
+                      "pnpm-lock.yaml": "Node.js / pnpm",
+                      "yarn.lock": "Node.js / Yarn",
+                      "package-lock.json": "Node.js / npm",
+                      "pyproject.toml": "Python",
+                      "requirements.txt": "Python",
+                      "poetry.lock": "Python / Poetry",
+                      "uv.lock": "Python / uv",
+                      "go.mod": "Go",
+                      "cargo.toml": "Rust",
+                      "pom.xml": "Java / Maven",
+                      "build.gradle": "JVM / Gradle",
+                      "build.gradle.kts": "JVM / Gradle Kotlin DSL",
+                      "settings.gradle": "JVM / Gradle",
+                      "settings.gradle.kts": "JVM / Gradle Kotlin DSL",
+                      "composer.json": "PHP / Composer",
+                      "pubspec.yaml": "Dart / Flutter",
+                      "gemfile": "Ruby / Bundler",
+                      "dockerfile": "Docker",
+                      "deno.json": "Deno",
+                      "bun.lockb": "Node.js / Bun",
+                      "bun.lock": "Node.js / Bun",
+                  }
+                  row["manifests"] = sorted(name for name in manifests if name in names)
+                  row["ecosystems"] = sorted({manifests[name] for name in row["manifests"]})
+                  row["workflow_present"] = any(
+                      entry.get("name") == ".github" and entry.get("type") == "dir"
+                      for entry in root
+                  )
+              except Exception as exc:
+                  row["inspection"] = "ERROR"
+                  row["error"] = f"{type(exc).__name__}: {str(exc)[:240]}"
+              rows.append(row)
+
+          now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          errors = sum(row["inspection"] != "PASS" for row in rows)
+          inventory = {
+              "checked_at": now,
+              "owner": owner,
+              "discovered_total": len(discovered),
+              "active_inspected": len(rows),
+              "inspection_errors": errors,
+              "repositories": rows,
+              "safety": "Read-only metadata inspection. No project scripts, builds, installs, or repository code were executed."
+          }
+          Path("repository-technology-inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
+
+          lines = [
+              "## Daily Repository Technology Inventory", "",
+              f"- Checked: {now}",
+              f"- Owned repositories discovered: {len(discovered)}",
+              f"- Active repositories inspected: {len(rows)}",
+              f"- Inspection errors: {errors}",
+              "- Method: GitHub metadata, language statistics, and root manifest names only.",
+              "- Safety: no project scripts, builds, package installs, or source code execution.", "",
+              "| Repository | Primary language | Ecosystems / manifests | Workflow folder | Inspection |",
+              "|---|---|---|---|---|"
+          ]
+          for row in rows:
+              ecosystems = ", ".join(row["ecosystems"] or row["manifests"] or ["No known manifest"])
+              lines.append(
+                  f"| [{row['repository']}](https://github.com/{row['repository']}) | "
+                  f"{row['primary_language']} | {ecosystems} | "
+                  f"{'Yes' if row['workflow_present'] else 'No'} | {row['inspection']} |"
+              )
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n")
+          print(f"Inventoried {len(rows)} active repositories; {errors} inspection errors.")
+          if errors:
+              raise SystemExit("One or more repositories could not be inspected; review the partial artifact and logs.")
+          PY
+
+      - name: Save technology inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: repository-technology-inventory-${{ github.run_number }}
+          path: repository-technology-inventory.json
+          retention-days: 90
