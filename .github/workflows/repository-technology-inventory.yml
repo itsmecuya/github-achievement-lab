@@ -17,7 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: daily-repository-technology-inventory
+  # Keep independent PR runs separate from main/scheduled inventory runs.
+  group: daily-repository-technology-inventory-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
