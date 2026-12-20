@@ -179,7 +179,7 @@ jobs:
           PY
 
       - name: Save technology inventory
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: repository-technology-inventory-${{ github.run_number }}
           path: repository-technology-inventory.json
