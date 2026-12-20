@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "37 2 * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/repository-code-audit.yml"
+      - "portfolio-repositories.json"
 
 permissions:
   contents: read
