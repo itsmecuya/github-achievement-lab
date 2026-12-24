@@ -8,7 +8,7 @@
     },
     {
       "name": "store",
-      "visibility": "public",
+      "visibility": "private",
       "repository": "itsmecuya/store"
     },
     {
